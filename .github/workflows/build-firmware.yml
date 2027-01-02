@@ -288,18 +288,44 @@ jobs:
           
 
 
-          # 自动获取 FRP 官方最新版
-          FRP_MK="package/feeds/packages/frp/Makefile"
-          FRP_VERSION=$(curl -fsSL https://api.github.com/repos/fatedier/frp/releases/latest | jq -r .tag_name | sed 's/^v//')
+          # 自动获取 FRP 官方最新稳定版
+set -e
 
-          # 获取新版构建规则
-          curl -fsSL https://raw.githubusercontent.com/immortalwrt/packages/master/net/frp/Makefile -o "$FRP_MK"
+FRP_MK="feeds/packages/net/frp/Makefile"
 
-          # 更新版本号和源码校验值
-          FRP_HASH=$(curl -fsSL "https://codeload.github.com/fatedier/frp/tar.gz/v${FRP_VERSION}" | sha256sum | awk '{print $1}')
-          sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=${FRP_VERSION}/; s/^PKG_HASH:=.*/PKG_HASH:=${FRP_HASH}/" "$FRP_MK"
+# 获取官方最新稳定版本号
+FRP_VERSION=$(curl -fsSL \
+  https://api.github.com/repos/fatedier/frp/releases/latest \
+  | jq -er '.tag_name | sub("^v"; "")')
 
-          echo "FRP 最新版本：${FRP_VERSION}"
+# 检查版本号是否有效
+if ! [[ "$FRP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "错误：无法获取有效的 FRP 版本号"
+  exit 1
+fi
+
+# 下载包含新版 WebUI 构建规则的 OpenWrt 配方
+curl -fsSL \
+  https://raw.githubusercontent.com/immortalwrt/packages/master/net/frp/Makefile \
+  -o "$FRP_MK"
+
+# 确认新版构建规则存在
+grep -q 'golang/host node/host' "$FRP_MK"
+grep -q 'web/frpc install' "$FRP_MK"
+grep -q 'web/frps install' "$FRP_MK"
+
+# 计算官方源码压缩包 SHA256
+FRP_HASH=$(curl -fsSL \
+  "https://codeload.github.com/fatedier/frp/tar.gz/v${FRP_VERSION}" \
+  | sha256sum | awk '{print $1}')
+
+# 更新版本号和 SHA256
+sed -i \
+  "s/^PKG_VERSION:=.*/PKG_VERSION:=${FRP_VERSION}/; s/^PKG_HASH:=.*/PKG_HASH:=${FRP_HASH}/" \
+  "$FRP_MK"
+
+echo "FRP 最新版本：${FRP_VERSION}"
+echo "FRP SHA256：${FRP_HASH}"
           
           
           
