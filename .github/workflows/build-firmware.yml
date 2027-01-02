@@ -285,51 +285,67 @@ jobs:
           cd "$BUILD_DIR/repo"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          
+
+
+
+
 
 
           # 自动获取 FRP 官方最新稳定版
-set -e
+          FRP_MK="feeds/packages/net/frp/Makefile"
 
-FRP_MK="feeds/packages/net/frp/Makefile"
+          # 确认 FRP 配方存在
+          [ -f "$FRP_MK" ] || {
+            echo "::error::找不到 FRP Makefile：$FRP_MK"
+            exit 1
+          }
 
-# 获取官方最新稳定版本号
-FRP_VERSION=$(curl -fsSL \
-  https://api.github.com/repos/fatedier/frp/releases/latest \
-  | jq -er '.tag_name | sub("^v"; "")')
+          # 获取官方最新稳定版本号
+          FRP_VERSION=$(curl -fsSL \
+            https://api.github.com/repos/fatedier/frp/releases/latest \
+            | jq -er '.tag_name | sub("^v"; "")')
 
-# 检查版本号是否有效
-if ! [[ "$FRP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "错误：无法获取有效的 FRP 版本号"
-  exit 1
-fi
+          if ! [[ "$FRP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::无法获取有效的 FRP 版本号：$FRP_VERSION"
+            exit 1
+          fi
 
-# 下载包含新版 WebUI 构建规则的 OpenWrt 配方
-curl -fsSL \
-  https://raw.githubusercontent.com/immortalwrt/packages/master/net/frp/Makefile \
-  -o "$FRP_MK"
+          # 下载新版 FRP 构建配方
+          curl -fsSL \
+            https://raw.githubusercontent.com/immortalwrt/packages/master/net/frp/Makefile \
+            -o "$FRP_MK"
 
-# 确认新版构建规则存在
-grep -q 'golang/host node/host' "$FRP_MK"
-grep -q 'web/frpc install' "$FRP_MK"
-grep -q 'web/frps install' "$FRP_MK"
+          # 检查新版 WebUI 构建规则
+          grep -q 'golang/host node/host' "$FRP_MK"
+          grep -q 'web/frpc install' "$FRP_MK"
+          grep -q 'web/frps install' "$FRP_MK"
 
-# 计算官方源码压缩包 SHA256
-FRP_HASH=$(curl -fsSL \
-  "https://codeload.github.com/fatedier/frp/tar.gz/v${FRP_VERSION}" \
-  | sha256sum | awk '{print $1}')
+          # 检查版本和哈希字段
+          grep -q '^PKG_VERSION:=' "$FRP_MK"
+          grep -q '^PKG_HASH:=' "$FRP_MK"
 
-# 更新版本号和 SHA256
-sed -i \
-  "s/^PKG_VERSION:=.*/PKG_VERSION:=${FRP_VERSION}/; s/^PKG_HASH:=.*/PKG_HASH:=${FRP_HASH}/" \
-  "$FRP_MK"
+          # 计算官方源码 SHA256
+          FRP_HASH=$(curl -fsSL \
+            "https://codeload.github.com/fatedier/frp/tar.gz/v${FRP_VERSION}" \
+            | sha256sum | awk '{print $1}')
 
-echo "FRP 最新版本：${FRP_VERSION}"
-echo "FRP SHA256：${FRP_HASH}"
+          # 更新版本号和哈希
+          sed -i \
+            "s/^PKG_VERSION:=.*/PKG_VERSION:=${FRP_VERSION}/; s/^PKG_HASH:=.*/PKG_HASH:=${FRP_HASH}/" \
+            "$FRP_MK"
+
+          # 验证替换结果
+          grep -q "^PKG_VERSION:=${FRP_VERSION}$" "$FRP_MK"
+          grep -q "^PKG_HASH:=${FRP_HASH}$" "$FRP_MK"
+
+          echo "[OK] FRP 版本：${FRP_VERSION}"
+          echo "[OK] FRP SHA256：${FRP_HASH}"
+
+
+
+
+
           
-          
-          
-
           # feeds install 会把包软链平铺到 package/feeds/<feed>/<包名>，
           # 只做数量级校验，避免依赖具体路径。
           # 四个主 feed 要有 5 个包以上；第三方 feed 可能只有 2~3 个包（easytier 就是 3 个），按至少 1 个判
