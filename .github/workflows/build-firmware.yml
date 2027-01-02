@@ -285,6 +285,24 @@ jobs:
           cd "$BUILD_DIR/repo"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          
+
+
+          # 自动获取 FRP 官方最新版
+          FRP_MK="package/feeds/packages/frp/Makefile"
+          FRP_VERSION=$(curl -fsSL https://api.github.com/repos/fatedier/frp/releases/latest | jq -r .tag_name | sed 's/^v//')
+
+          # 获取新版构建规则
+          curl -fsSL https://raw.githubusercontent.com/immortalwrt/packages/master/net/frp/Makefile -o "$FRP_MK"
+
+          # 更新版本号和源码校验值
+          FRP_HASH=$(curl -fsSL "https://codeload.github.com/fatedier/frp/tar.gz/v${FRP_VERSION}" | sha256sum | awk '{print $1}')
+          sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=${FRP_VERSION}/; s/^PKG_HASH:=.*/PKG_HASH:=${FRP_HASH}/" "$FRP_MK"
+
+          echo "FRP 最新版本：${FRP_VERSION}"
+          
+          
+          
 
           # feeds install 会把包软链平铺到 package/feeds/<feed>/<包名>，
           # 只做数量级校验，避免依赖具体路径。
